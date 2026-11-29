@@ -18,10 +18,10 @@ class AdminService:
             .single()
             .execute()
         )
-        if not caller_profile.data or caller_profile.data.get("uni_role") != "admin":
+        if not caller_profile.data or caller_profile.data.get("uni_role") != "super_admin":
             raise HTTPException(
                 status_code=403,
-                detail="Access denied. Only admins can perform this action."
+                detail="Access denied. Only super admins can perform this action."
             )
 
     @staticmethod
