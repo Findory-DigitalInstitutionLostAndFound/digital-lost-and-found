@@ -29,6 +29,7 @@ type ItemCardProps = {
 }
 
 export function ItemCard({ item, navigate, currentUserId }: ItemCardProps) {
+  void navigate
   const isMatched = item.status === 'matched'
 
   // Check if the item belongs to the currently logged in user
