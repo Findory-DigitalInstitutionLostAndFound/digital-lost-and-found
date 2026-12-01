@@ -19,6 +19,7 @@ export function AdminPage({ user }: AdminPageProps) {
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  console.log(user?.uni_role)
 
   const handleScan = async (payload: string) => {
     setScanInput(payload)
