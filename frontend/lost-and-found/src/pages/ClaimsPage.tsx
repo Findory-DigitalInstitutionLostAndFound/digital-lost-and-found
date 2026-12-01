@@ -34,7 +34,7 @@ export function ClaimsPage({ user, refreshCounts }: ClaimsPageProps) {
   useEffect(() => {
     if (tab !== null) return
     if (!user) return
-    setTab(user.uni_role === 'admin' ? 'incoming' : 'mine')
+    setTab(user.uni_role === 'admin' && user.role !== 'guest' ? 'incoming' : 'mine')
   }, [user, tab])
 
   // fetch claim on mount
@@ -212,10 +212,17 @@ export function ClaimsPage({ user, refreshCounts }: ClaimsPageProps) {
       </div>
 
       <div className="border-b border-[#0E0D0B]/10 px-6 md:px-8 flex overflow-x-auto">
-        {isAdmin && (
-          <TabButton active={tab === 'incoming'} onClick={() => selectTab('incoming')}>Claims to me</TabButton>
+        {isAdmin && !isGuest && (
+          <TabButton active={tab === 'incoming'} onClick={() => selectTab('incoming')}>
+            Claims to me
+            {pendingIncomingCount > 0 && (
+              <span className="bg-[#06C167] text-[#0E0D0B] px-1.5 py-0.5 text-[9px] font-bold ml-1.5">
+                {pendingIncomingCount}
+              </span>
+            )}
+          </TabButton>
         )}
-        {!isAdmin && (
+        {(!isAdmin || isGuest) && (
           <TabButton active={tab === 'mine'} onClick={() => selectTab('mine')}>
             My claims
             {pendingIncomingCount > 0 && <span className="bg-[#06C167] text-[#0E0D0B] px-1.5 py-0.5 text-[9px] font-bold ml-1.5">{pendingIncomingCount}</span>}
@@ -375,7 +382,7 @@ function ClaimStatus({ status }: { status: string }) {
   );
 }
 
-function ClaimConversation({ claim, currentUserId, isGuest, tab, message, onMessageChange, imageFile, onImageChange, onSend, onStatusChange, onRefresh, isUpdatingStatus }: {
+function ClaimConversation({ claim, currentUserId, tab, message, onMessageChange, imageFile, onImageChange, onSend, onStatusChange, isUpdatingStatus }: {
   claim: ClaimDetail;
   currentUserId: string;
   isGuest: boolean;
@@ -391,7 +398,6 @@ function ClaimConversation({ claim, currentUserId, isGuest, tab, message, onMess
 }) {
   const isPending = claim.status === 'pending';
   const isApproved = claim.status === 'approved';
-  const isHighValue = Boolean(claim.item?.is_high_valued);
 
   // Found person = owner side = "incoming" tab
   const isFoundPerson = tab === 'incoming';
