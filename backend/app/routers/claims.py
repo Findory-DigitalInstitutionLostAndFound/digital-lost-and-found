@@ -6,19 +6,32 @@ from app.schemas.claim_schema import StatusUpdateSchema, MeetupUpdateSchema
 from typing import Optional
 from app.api.claim_auth import resolve_claim_actor
 
-router = APIRouter()
+router = APIRouter(tags=["Claims"])
 
 # Endpoint to fetch claims for the current user
 @router.get("/claims")
 async def get_claims(request: Request):
     actor = await resolve_claim_actor(request)
-    
-    # Fetch claims( if the current user is the claiment)
+    # Anyone can have claims as a claimant
     claims_as_claimant = await FetchClaimsDetailsService.fetch_claims_details_as_claimant(actor)
+    claims_as_founder = []
 
-    # Fetch claims( if the current user is the founder)
-    claims_as_founder = await FetchClaimsDetailsService.fetch_claims_details_as_founder(actor)
+    # Only authenticated non-guest users can have a uni role
+    if actor["auth_type"] == "user":
+        token = request.cookies.get("access_token")
+        if not token:
+            raise HTTPException(status_code=401, detail="Not authenticated. Access token is missing.")
 
+        user_role_info = FetchClaimsDetailsService.get_user_role_info(actor["actor_id"], token) or {}
+
+        if user_role_info.get("uni_role") == "admin" and user_role_info.get("service_point"):
+            claims_as_founder = await FetchClaimsDetailsService.fetch_claims_details_as_founder(
+                actor, user_role_info["service_point"]
+            )
+
+    
+    print(f"Claims as claimant: {claims_as_claimant}")
+    print(f"Claims as founder: {claims_as_founder}")
     return {
         "claims_as_claimant": claims_as_claimant,
         "claims_as_founder": claims_as_founder
@@ -80,45 +93,3 @@ async def send_message(
         raise http_exc 
     except Exception as e:
         raise HTTPException(status_code=500, detail= f"Internal server error while sending message: {str(e)}")
-
-# update meetup location and time
-@router.post("/claims/{claim_id}/update-meetup")
-async def update_meetup(
-    claim_id: str,
-    payload: MeetupUpdateSchema,
-    request: Request,
-):
-    actor = await resolve_claim_actor(request)
-    
-    try:
-        updated = await UpdateClaimsService.update_meetup(
-            claim_id=claim_id,
-            meetup_location=payload.location,
-            meetup_time=payload.time,
-            actor=actor,
-        )
-        return {"status": "success", "data": updated}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-# accept meetup location and time
-@router.post("/claims/{claim_id}/accept-meetup")
-async def accept_meetup(
-    claim_id: str,
-    request: Request,
-):
-    actor = await resolve_claim_actor(request)
-
-    try:
-        updated = await UpdateClaimsService.accept_meetup(
-            claim_id=claim_id,
-            actor=actor
-        )
-        return {"status": "success", "data": updated}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))

@@ -1,33 +1,79 @@
 from fastapi import UploadFile, HTTPException
 from app.core.supabase_user import get_user_supabase_client
+from app.core.supabase_admin import get_admin_supabase_client
 from datetime import datetime, timezone
 import uuid
 
 ALLOWED_CAMPUS_SERVICE_POINTS = {
-    "Linnanmaa Campus - Oamk Designated Lost & Found Point",
-    "Linnanmaa Campus - University of Oulu Designated Lost & Found Point",
-    "Kontinkangas Campus - Oamk Designated Lost & Found Point",
-    "Kontinkangas Campus - University of Oulu Designated Lost & Found Point",
+    'Kontinkangas service point',
+    'Linnanmaa service point'
 }
 
 class UpdateClaimsService:
     @staticmethod
+    def _get_admin_profile(actor: dict) -> dict | None:
+        if actor.get("auth_type") != "user":
+            return None
+        access_token = actor.get("access_token")
+        if not access_token:
+            return None
+        user_sb = get_user_supabase_client(access_token)
+        res = (
+            user_sb.table("profiles")
+            .select("uni_role, service_point")
+            .eq("id", actor["actor_id"])
+            .single()
+            .execute()
+        )
+        return res.data
+    @staticmethod
     def _get_roles(claim: dict, item: dict, actor: dict) -> tuple[bool, bool]:
         auth_type = actor["auth_type"]
         actor_id = actor["actor_id"]
+
+        is_claimant = False
+        is_direct_owner = False
+
         if auth_type == "guest":
-            is_owner = item.get("guest_id") == actor_id
             is_claimant = claim.get("claimant_guest_id") == actor_id
         else:
-            is_owner = item.get("user_id") == actor_id
             is_claimant = claim.get("claimant_user_id") == actor_id
+            is_direct_owner = item.get("user_id") == actor_id
+        
+        # Check if this user is an admin assigned to the item's / claim's service point
+        target_service_point = claim.get("service_point") or item.get("drop_off_location")
+        in_service_custody = (
+            item.get("item_type") == "found"
+            and bool(target_service_point)
+            and item.get("custody_status") in ("available_for_pickup", "handed_over")
+        )
+
+        is_service_admin = False
+        if in_service_custody and auth_type == "user":
+            profile = UpdateClaimsService._get_admin_profile(actor) or {}
+            is_service_admin = (
+                profile.get("uni_role") == "admin"
+                and profile.get("service_point") == target_service_point
+            )
+
+        # Once handed over to a service point, service-point admins manage the claim;
+        is_owner = is_service_admin if in_service_custody else is_direct_owner
         return is_owner, is_claimant
 
     @staticmethod
-    def _load_claim_with_item(supabase, claim_id: str, item_fields: str = "user_id, guest_id") -> tuple[dict, dict]:
+    def _load_claim_with_item(
+        supabase,
+        claim_id: str,
+        item_fields: str = "user_id, guest_id, item_type, drop_off_location, custody_status",
+    ) -> tuple[dict, dict]:
+        # Ensure required fields for service-point check are always present
+        required = {"user_id", "guest_id", "item_type", "drop_off_location", "custody_status"}
+        requested = {f.strip() for f in item_fields.split(",") if f.strip()}
+        select_fields = ", ".join(sorted(required | requested))
+
         claim_response = (
             supabase.table("claims")
-            .select(f"*, items({item_fields})")
+            .select(f"*, items({select_fields})")
             .eq("id", claim_id)
             .execute()
         )
@@ -40,7 +86,7 @@ class UpdateClaimsService:
     
     @staticmethod
     async def update_last_read_time(claim_id: str, actor: dict):
-        supabase = actor["supabase"]
+        supabase = get_admin_supabase_client() if actor["auth_type"] == "user" else actor["supabase"]
         claim, item = UpdateClaimsService._load_claim_with_item(supabase, claim_id, "user_id, guest_id")
         is_owner, is_claimant = UpdateClaimsService._get_roles(claim, item, actor)
 
@@ -62,13 +108,16 @@ class UpdateClaimsService:
 
     @staticmethod
     async def update_claim_status(claim_id: str, actor: dict, new_status: str):
-        supabase = actor["supabase"]
+        supabase = get_admin_supabase_client() if actor["auth_type"] == "user" else actor["supabase"]
         claim, item = UpdateClaimsService._load_claim_with_item(supabase, claim_id, "user_id, guest_id")
         is_owner, is_claimant = UpdateClaimsService._get_roles(claim, item, actor)
 
         if not is_owner and not is_claimant:
             raise Exception("Unauthorized to update the claim status.")
-        
+    
+        if new_status in ("approved", "rejected", "handover_completed") and not is_owner:
+            raise Exception("Unauthorized to approve or complete this claim.")
+
         # Update the status
         updated_claim_response = (
             supabase.table("claims")
@@ -80,7 +129,7 @@ class UpdateClaimsService:
         )
 
         if not updated_claim_response.data:
-            raise Exception(status_code=500, detail="Failed to update claim status.")
+            raise Exception("Failed to update claim status.")
 
         return updated_claim_response.data[0]
 
@@ -136,7 +185,7 @@ class UpdateClaimsService:
 
     @staticmethod
     async def send_message(claim_id: str, content: str, image_url: str | None, actor: dict):
-        supabase = actor["supabase"]
+        supabase = get_admin_supabase_client() if actor["auth_type"] == "user" else actor["supabase"]
         auth_type = actor["auth_type"]
         actor_id = actor["actor_id"]
 
@@ -174,101 +223,4 @@ class UpdateClaimsService:
 
         return response.data[0] 
 
-    @staticmethod
-    async def update_meetup(
-        claim_id: str,
-        actor: dict,
-        meetup_location: str | None,
-        meetup_time: str,
-    ):
-        supabase = actor["supabase"]
-        claim, item = UpdateClaimsService._load_claim_with_item(supabase, claim_id, "user_id, guest_id, is_high_valued")
-
-        is_owner, is_claimant = UpdateClaimsService._get_roles(claim, item, actor)
-
-        if not is_owner and not is_claimant:
-            raise HTTPException(status_code=403, detail="Not allowed on this claim.")
-
-        if claim.get("status") != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="Meetup can only be set after the claim is approved.",
-            )
-
-        # First proposal only by found person 
-        has_proposal = bool(claim.get("meetup_location") and claim.get("meetup_time"))
-        if not has_proposal and not is_owner:
-            raise HTTPException(
-                status_code=400,
-                detail="The found person must suggest the first meetup place and time.",
-            )
-
-        # check if meetup location is provided and not empty and time is provided
-        if not meetup_location or not meetup_location.strip():
-            raise HTTPException(status_code=400, detail="Meetup location is required.")
-
-        location = meetup_location.strip()
-        if location not in ALLOWED_CAMPUS_SERVICE_POINTS:
-            raise HTTPException(status_code=400, detail="Invalid meetup location.")
-
-        if not meetup_time or not str(meetup_time).strip():
-            raise HTTPException(status_code=400, detail="Meetup time is required.")
-
-        # Proposer accepts their own proposal; other side must accept again
-        update_data = {
-            "meetup_location": location,
-            "meetup_time": meetup_time,
-            "owner_accepted_meetup": is_owner,
-            "claimant_accepted_meetup": is_claimant,
-        }
-
-        result = (
-            supabase.table("claims")
-            .update(update_data)
-            .eq("id", claim_id)
-            .execute()
-        )
-        if not result.data:
-            raise HTTPException(status_code=500, detail="Failed to update meetup.")
-
-        return result.data[0]
-
-    # accept meetup proposal
-    @staticmethod
-    async def accept_meetup(claim_id: str, actor: dict):
-        supabase = actor["supabase"]
-        claim, item = UpdateClaimsService._load_claim_with_item(supabase, claim_id)
-
-        is_owner, is_claimant = UpdateClaimsService._get_roles(claim, item, actor)
-
-        if not is_owner and not is_claimant:
-            raise HTTPException(status_code=403, detail="Not allowed on this claim.")
-
-        if claim.get("status") != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="Can only accept meetup when claim is approved.",
-            )
-
-        if not claim.get("meetup_location") or not claim.get("meetup_time"):
-            raise HTTPException(
-                status_code=400,
-                detail="No meetup proposal to accept yet.",
-            )
-
-        update_data = {}
-        if is_owner:
-            update_data["owner_accepted_meetup"] = True
-        if is_claimant:
-            update_data["claimant_accepted_meetup"] = True
-
-        result = (
-            supabase.table("claims")
-            .update(update_data)
-            .eq("id", claim_id)
-            .execute()
-        )
-        if not result.data:
-            raise HTTPException(status_code=500, detail="Failed to accept meetup.")
-
-        return result.data[0]
+    

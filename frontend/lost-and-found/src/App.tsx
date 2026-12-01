@@ -20,14 +20,16 @@ import './index.css'
 import { GuestPage } from './pages/GuestPage'
 import { type UserInfo } from './services/authService'
 import { guestService } from './services/guestService'
+import { AdminPage } from './pages/AdminPage'
+import { SuperAdminPage } from './pages/SuperAdminPage'
 
 
-type Page = 'dashboard' | 'home' | 'browse' | 'login' | 'register' | 'matches' | 'report-lost' | 'report-found' | 'guest' | 'claims' | 'profile'
+type Page = 'dashboard' | 'home' | 'browse' | 'login' | 'register' | 'matches' | 'report-lost' | 'report-found' | 'guest' | 'claims' | 'profile' | 'admin' | 'super-admin'
 
 function AppContent() {
   const getInitialPage = (): Page => {
     const path = window.location.pathname.replace('/', '') as Page
-    const validPages: Page[] = ['dashboard', 'home', 'browse', 'login', 'register', 'matches', 'report-lost', 'report-found', 'guest', 'claims', 'profile']
+    const validPages: Page[] = ['dashboard', 'home', 'browse', 'login', 'register', 'matches', 'report-lost', 'report-found', 'guest', 'claims', 'profile', 'admin', 'super-admin']
     return validPages.includes(path) ? path : 'home'
   }
   
@@ -47,7 +49,7 @@ function AppContent() {
   useEffect(() => {
     const handlePopState = () => {
       const path = window.location.pathname.replace('/', '') as Page
-      const validPages: Page[] = ['dashboard', 'home', 'browse', 'login', 'register', 'matches', 'report-lost', 'report-found', 'guest', 'claims', 'profile']
+      const validPages: Page[] = ['dashboard', 'home', 'browse', 'login', 'register', 'matches', 'report-lost', 'report-found', 'guest', 'claims', 'profile', 'admin', 'super-admin']
       if (validPages.includes(path)) {
         setCurrentPage(path)
       } else {
@@ -122,6 +124,13 @@ function AppContent() {
     checkSession()
   }, [])
 
+  // Redirect super_admin users to the super-admin page if they are logged in and try to access the normal user/admin pages. This ensures that super_admin users are always directed to the appropriate interface for their role.
+  useEffect(() => {
+    if (user?.uni_role === 'super_admin' && currentPage !== 'super-admin') {
+      navigate('super-admin')
+    }
+  }, [user, currentPage])
+
   const handleLogout = async () => {
     try{
       if (isGuestSession) {
@@ -161,7 +170,13 @@ function AppContent() {
     )
   }
 
-
+  if (user?.uni_role === 'super_admin') {
+    return (
+      <div className="min-h-screen bg-[#F7F8FA] text-[#0E0D0B]">
+        <SuperAdminPage user={user} onLogout={handleLogout} />
+      </div>
+    )
+  }
   // Define public pages that don't require authentication
   const isPublicPage = currentPage === 'login' || currentPage === 'register' || currentPage === 'home' || currentPage === 'guest' || currentPage === 'report-lost' 
   const pageProps = { navigate, selectedItemId, user} as any
@@ -217,6 +232,18 @@ function AppContent() {
         />
       case 'register':
         return <RegisterPage {...pageProps} />
+      case 'admin':
+        // only admins can access the admin page
+        if (user?.uni_role !== 'admin') {
+          console.log('user lole at case', user?.uni_role)
+          return <Dashboard {...pageProps} isGuest={isGuestSession} />
+        }
+        return <AdminPage navigate={navigate} user={user} />
+      case 'super-admin':
+        if (user?.uni_role !== 'super_admin') {
+          return <Dashboard {...pageProps} isGuest={isGuestSession} />
+        }
+        return <SuperAdminPage user={user} onLogout={handleLogout} />
       default:
         return <Dashboard {...pageProps} isGuest={isGuestSession}/>
     }
