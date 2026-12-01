@@ -114,7 +114,10 @@ class UpdateClaimsService:
 
         if not is_owner and not is_claimant:
             raise Exception("Unauthorized to update the claim status.")
-        
+    
+        if new_status in ("approved", "rejected", "handover_completed") and not is_owner:
+            raise Exception("Unauthorized to approve or complete this claim.")
+
         # Update the status
         updated_claim_response = (
             supabase.table("claims")
@@ -126,7 +129,7 @@ class UpdateClaimsService:
         )
 
         if not updated_claim_response.data:
-            raise Exception(status_code=500, detail="Failed to update claim status.")
+            raise Exception("Failed to update claim status.")
 
         return updated_claim_response.data[0]
 
@@ -220,101 +223,4 @@ class UpdateClaimsService:
 
         return response.data[0] 
 
-    @staticmethod
-    async def update_meetup(
-        claim_id: str,
-        actor: dict,
-        meetup_location: str | None,
-        meetup_time: str,
-    ):
-        supabase = actor["supabase"]
-        claim, item = UpdateClaimsService._load_claim_with_item(supabase, claim_id, "user_id, guest_id, is_high_valued")
-
-        is_owner, is_claimant = UpdateClaimsService._get_roles(claim, item, actor)
-
-        if not is_owner and not is_claimant:
-            raise HTTPException(status_code=403, detail="Not allowed on this claim.")
-
-        if claim.get("status") != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="Meetup can only be set after the claim is approved.",
-            )
-
-        # First proposal only by found person 
-        has_proposal = bool(claim.get("meetup_location") and claim.get("meetup_time"))
-        if not has_proposal and not is_owner:
-            raise HTTPException(
-                status_code=400,
-                detail="The found person must suggest the first meetup place and time.",
-            )
-
-        # check if meetup location is provided and not empty and time is provided
-        if not meetup_location or not meetup_location.strip():
-            raise HTTPException(status_code=400, detail="Meetup location is required.")
-
-        location = meetup_location.strip()
-        if location not in ALLOWED_CAMPUS_SERVICE_POINTS:
-            raise HTTPException(status_code=400, detail="Invalid meetup location.")
-
-        if not meetup_time or not str(meetup_time).strip():
-            raise HTTPException(status_code=400, detail="Meetup time is required.")
-
-        # Proposer accepts their own proposal; other side must accept again
-        update_data = {
-            "meetup_location": location,
-            "meetup_time": meetup_time,
-            "owner_accepted_meetup": is_owner,
-            "claimant_accepted_meetup": is_claimant,
-        }
-
-        result = (
-            supabase.table("claims")
-            .update(update_data)
-            .eq("id", claim_id)
-            .execute()
-        )
-        if not result.data:
-            raise HTTPException(status_code=500, detail="Failed to update meetup.")
-
-        return result.data[0]
-
-    # accept meetup proposal
-    @staticmethod
-    async def accept_meetup(claim_id: str, actor: dict):
-        supabase = actor["supabase"]
-        claim, item = UpdateClaimsService._load_claim_with_item(supabase, claim_id)
-
-        is_owner, is_claimant = UpdateClaimsService._get_roles(claim, item, actor)
-
-        if not is_owner and not is_claimant:
-            raise HTTPException(status_code=403, detail="Not allowed on this claim.")
-
-        if claim.get("status") != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="Can only accept meetup when claim is approved.",
-            )
-
-        if not claim.get("meetup_location") or not claim.get("meetup_time"):
-            raise HTTPException(
-                status_code=400,
-                detail="No meetup proposal to accept yet.",
-            )
-
-        update_data = {}
-        if is_owner:
-            update_data["owner_accepted_meetup"] = True
-        if is_claimant:
-            update_data["claimant_accepted_meetup"] = True
-
-        result = (
-            supabase.table("claims")
-            .update(update_data)
-            .eq("id", claim_id)
-            .execute()
-        )
-        if not result.data:
-            raise HTTPException(status_code=500, detail="Failed to accept meetup.")
-
-        return result.data[0]
+    
