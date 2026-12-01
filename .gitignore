@@ -65,3 +65,6 @@ yarn-error.log*
 
 # Local matching integration notes
 /backend/MATCHING_INTEGRATION.md
+
+# backend test readaction outputs
+/backend/test/test_redaction_output/
