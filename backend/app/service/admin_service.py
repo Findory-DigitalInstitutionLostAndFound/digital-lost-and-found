@@ -157,7 +157,7 @@ class AdminService:
             clear_qr_response = (
                 admin_supabase
                 .table("items")
-                .update({"qr_token": ""})
+                .update({"qr_token": None})
                 .eq("id", item_id)
                 .execute()
             )
