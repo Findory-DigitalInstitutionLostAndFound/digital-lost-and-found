@@ -102,6 +102,8 @@ class CreateItemsService:
                 "message": "Image uploaded successfully.",
                 "public_url": public_url
             }
+        except HTTPException:
+            raise
         except Exception as e:            
             print(f"Error details: {str(e)}")
             raise HTTPException(
