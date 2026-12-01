@@ -1,0 +1,26 @@
+from pathlib import Path
+import easyocr
+from app.core.pii import create_pii_analyzer
+from app.service.image_redaction_service import redact_sensitive_areas
+
+script_dir = Path(__file__).parent
+input_dir = script_dir / "test_redaction_input"
+output_dir = script_dir / "test_redaction_output"
+output_dir.mkdir(exist_ok=True)
+
+reader = easyocr.Reader(["en"], gpu=False)  # or whatever languages your app uses
+analyzer = create_pii_analyzer()
+
+for img_path in sorted(input_dir.iterdir()):
+    if img_path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+        continue
+
+    img_bytes = img_path.read_bytes()
+    redacted_bytes = redact_sensitive_areas(
+        img_bytes=img_bytes,
+        reader=reader,
+        analyzer=analyzer,
+        force_redact_all_text=False,
+    )
+    (output_dir / f"{img_path.stem}_redacted.jpg").write_bytes(redacted_bytes)
+    print(f"Processed {img_path.name}")
