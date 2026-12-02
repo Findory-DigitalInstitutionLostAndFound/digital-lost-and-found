@@ -31,7 +31,7 @@ class AdminService:
         user_profile = (
             admim_supabase
             .table("profiles")
-            .select("uni_role")
+            .select("uni_role, service_point")
             .eq("id", user_id)
             .single()
             .execute()
@@ -41,6 +41,7 @@ class AdminService:
                 status_code=403,
                 detail="Only admins can confirm item dropoffs."
             )
+        return user_profile.data
 
     @staticmethod
     async def fetch_all_staff_users(access_token: str, user_id: str):
@@ -134,10 +135,32 @@ class AdminService:
     @staticmethod
     async def confirm_item_dropoff(access_token: str, user_id: str, qr_token: str):
         try:
-            await AdminService.verify_admin(user_id)
+            get_admin_supabase_client()
+            admin_profile = await AdminService.verify_admin(user_id)
+            admin_service_point = admin_profile.get("service_point")
             # split the recieved qr_token to get the item id and the original qr token f"findory:handover:{item.get('id')}:{qr_token}"
             _,_, item_id, original_qr_token = qr_token.split(":")
 
+            # verify that the item exists and belongs to the admin's service point
+            item_response = (
+                get_admin_supabase_client()
+                .table("items")
+                .select("id, drop_off_location")
+                .eq("id", item_id)
+                .execute()
+            )
+            if not item_response.data:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Item not found for id {item_id}."
+                )
+            if item_response.data[0]["drop_off_location"] != admin_service_point:
+                print(f"Item {item_id} drop_off_location: {item_response.data[0]['drop_off_location']}, admin_service_point: {admin_service_point}")
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Item {item_id} does not belong to the admin's service point."
+                )
+            
             admin_supabase = get_admin_supabase_client()
             # Update the custody status of the item to "ready for pickup" based on the QR token
             update_response = (
@@ -174,7 +197,8 @@ class AdminService:
     @staticmethod
     async def verify_qr_handover(access_token: str, user_id: str, qr_token: str):
         try:
-            await AdminService.verify_admin(user_id)
+            admin_profile = await AdminService.verify_admin(user_id)
+            admin_service_point = admin_profile.get("service_point")
             # split the recieved qr_token to get the item id and the original qr token f"findory:handover:{item.get('id')}:{qr_token}"
             _,_, claim_id, original_qr_token = qr_token.split(":")
 
@@ -183,7 +207,7 @@ class AdminService:
             claim_response = (
                 admin_supabase
                 .table("claims")
-                .select("item_id, status, current_qr_token, qr_expires_at")
+                .select("item_id, status, current_qr_token, qr_expires_at, service_point")
                 .eq("id", claim_id)
                 .single()
                 .execute()
@@ -202,6 +226,11 @@ class AdminService:
                 raise HTTPException(
                     status_code=400,
                     detail="Claim must be in approved status to verify QR code"
+                )
+            if claim_data.get("service_point") != admin_service_point:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Claim does not belong to the admin's service point"
                 )
             if stored_token != original_qr_token:
                 raise HTTPException(
