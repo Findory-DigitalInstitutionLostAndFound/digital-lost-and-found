@@ -580,7 +580,7 @@ function ClaimConversation({ claim, currentUserId, tab, message, onMessageChange
                         Your claim is approved
                       </h3>
                       <p className="mt-1 text-sm text-[#0E0D0B]/80 leading-relaxed">
-                        You can visit the service point to collect your item.
+                        You can visit the service point ({claim.service_point}) to collect your item.
                         Please bring your documents to verify your identity if needed at the service point.
                       </p>
                     </>

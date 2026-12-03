@@ -30,8 +30,7 @@ export type ClaimDetail = {
   owner_last_read_at: string | null;
   claimant_last_read_at: string | null;
   created_at: string;
-  meetup_location?: string | null;
-  meetup_time?: string | null;
+  service_point: string;
   owner_accepted_meetup?: boolean;
   claimant_accepted_meetup?: boolean;
   is_unread: boolean; // Computed by backend
