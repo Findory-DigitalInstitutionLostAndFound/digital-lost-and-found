@@ -16,6 +16,24 @@ def redact_sensitive_areas(
     if img is None:
         raise ValueError("Could not read the uploaded image. Please ensure it is a valid image file.")
 
+    # ====== Detect and redact QR codes =========
+    qr_detector = cv2.QRCodeDetector()  # Create OpenCV's QR detector
+
+    # Enlarge a copy of the image 2x so small QR codes are easier to spot
+    scaled_img = cv2.resize(img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+    found_qr, qr_pts = qr_detector.detect(scaled_img)  # Try finding QR corners on the bigger image
+
+    if found_qr and qr_pts is not None:
+        # Scale the corner coordinates back down to the original image size (divide by 2)
+        pts_int = np.array(qr_pts / 2.0, dtype=np.int32).reshape(-1, 2)
+
+        x_min = max(0, int(np.min(pts_int[:, 0])) - 15)  # Left edge with padding
+        y_min = max(0, int(np.min(pts_int[:, 1])) - 15)  # Top edge with padding
+        x_max = min(img.shape[1], int(np.max(pts_int[:, 0])) + 15)  # Right edge with padding
+        y_max = min(img.shape[0], int(np.max(pts_int[:, 1])) + 15)  # Bottom edge with padding
+
+        cv2.rectangle(img, (x_min, y_min), (x_max, y_max), (0, 0, 0), -1)
+
     #======Detect and redact sensitive text=========
 
     results = reader.readtext(img) # Detect text in the image
@@ -41,7 +59,7 @@ def redact_sensitive_areas(
             # Draw permanent black rectangle over the sensitive text area
             cv2.rectangle(img, (x_min, y_min), (x_max, y_max), (0, 0, 0), -1)
 
-    # Detect and redact faces in the image
+    # =======Detect and redact faces in the image============
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) # Convert image to grayscale
 
@@ -65,6 +83,8 @@ def redact_sensitive_areas(
 
         # Draw a permanent black rectangle over the detected face
         cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 0), -1)
+
+    
 
     #======Convert the redacted image back to bytes=========
     success, buffer = cv2.imencode('.jpg', img, [int(cv2.IMWRITE_JPEG_QUALITY), 90]) # Encode the image as JPEG
