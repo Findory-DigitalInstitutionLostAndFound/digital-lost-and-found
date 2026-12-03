@@ -49,10 +49,14 @@ async def test_handover_rejects_expired_qr():
         "status": "approved",
         "current_qr_token": "tok",
         "qr_expires_at": expired,
+        "service_point": "Linnanmaa",
     }
 
-    with patch.object(AdminService, "verify_admin", new=AsyncMock()), \
-         patch("app.service.admin_service.get_admin_supabase_client") as mock_admin:
+    with patch.object(
+        AdminService,
+        "verify_admin",
+        new=AsyncMock(return_value={"uni_role": "admin", "service_point": "Linnanmaa"}),
+    ), patch("app.service.admin_service.get_admin_supabase_client") as mock_admin:
         mock_admin.return_value.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = claim
         with pytest.raises(HTTPException) as exc:
             await AdminService.verify_qr_handover(
@@ -60,7 +64,6 @@ async def test_handover_rejects_expired_qr():
             )
         assert exc.value.status_code == 400
         assert "expired" in exc.value.detail.lower()
-
 
 @pytest.mark.asyncio
 async def test_handover_rejects_non_approved_claim():
