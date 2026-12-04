@@ -23,7 +23,6 @@ export function AdminPage({ user }: AdminPageProps) {
 
   const handleScan = async (payload: string) => {
     setScanInput(payload)
-    setShowScanner(false)
     setError(null)
     setResult(null)
     setLoading(true)
@@ -36,8 +35,7 @@ export function AdminPage({ user }: AdminPageProps) {
             const response = await handOverService.verifyQr(payload)
             setResult(response.message || 'Handover confirmed. Item returned to owner.')
         }
-
-        
+        setShowScanner(false)        
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Scan failed. Check the code.')
     } finally {
