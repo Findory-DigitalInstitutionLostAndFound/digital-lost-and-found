@@ -181,10 +181,20 @@ class CreateItemsService:
         if image_bytes and original_image_url:
             try:
                 jewellery_categories = {"ring", "rings", "jewellery", "jewelry", "necklace", "bracelet", "watch", "earring"}
-                id_categories = {"id", "identity", "passport", "license", "card", "henkilökortti"}
+                id_categories = {
+                    "id", "identity", "identity card", "id card",
+                    "passport", "passi",
+                    "license", "licence",
+                    "driver license", "driver licence",
+                    "driving license", "driving licence",
+                    "drivers license", "drivers licence",
+                    "ajokortti", "henkilökortti",
+                    "student card", "student id", "opiskelijakortti",
+                    "card",
+                }
                 cat_lower = category.strip().lower()
                 force_all = cat_lower in jewellery_categories or cat_lower in id_categories or is_high_value
-
+                print("category:", cat_lower, "force_all:", force_all)
                 cleaned_bytes = redact_sensitive_areas(
                     image_bytes,
                     ocr_reader,

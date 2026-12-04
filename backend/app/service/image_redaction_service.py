@@ -17,20 +17,17 @@ def redact_sensitive_areas(
         raise ValueError("Could not read the uploaded image. Please ensure it is a valid image file.")
 
     # ====== Detect and redact QR codes =========
-    qr_detector = cv2.QRCodeDetector()  # Create OpenCV's QR detector
+    qr_detector = cv2.QRCodeDetector()
 
-    # Enlarge a copy of the image 2x so small QR codes are easier to spot
-    scaled_img = cv2.resize(img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
-    found_qr, qr_pts = qr_detector.detect(scaled_img)  # Try finding QR corners on the bigger image
+    found_qr, qr_pts = qr_detector.detect(img)
 
     if found_qr and qr_pts is not None:
-        # Scale the corner coordinates back down to the original image size (divide by 2)
-        pts_int = np.array(qr_pts / 2.0, dtype=np.int32).reshape(-1, 2)
+        pts_int = np.array(qr_pts, dtype=np.int32).reshape(-1, 2)
 
-        x_min = max(0, int(np.min(pts_int[:, 0])) - 15)  # Left edge with padding
-        y_min = max(0, int(np.min(pts_int[:, 1])) - 15)  # Top edge with padding
-        x_max = min(img.shape[1], int(np.max(pts_int[:, 0])) + 15)  # Right edge with padding
-        y_max = min(img.shape[0], int(np.max(pts_int[:, 1])) + 15)  # Bottom edge with padding
+        x_min = max(0, int(np.min(pts_int[:, 0])) - 15)
+        y_min = max(0, int(np.min(pts_int[:, 1])) - 15)
+        x_max = min(img.shape[1], int(np.max(pts_int[:, 0])) + 15)
+        y_max = min(img.shape[0], int(np.max(pts_int[:, 1])) + 15)
 
         cv2.rectangle(img, (x_min, y_min), (x_max, y_max), (0, 0, 0), -1)
 

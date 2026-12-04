@@ -30,6 +30,21 @@ STRICT_ENTITIES = {
     "DATE_OF_BIRTH",
 }
 
+def looks_like_person_name(text: str) -> bool:
+    # Check for names.Covers single names and multi-part names (also ALL CAPS from ID cards).
+    text = text.strip()
+    if not text:
+        return False
+
+    # Two to four parts: Matti Virtanen, MATTI VIRTANEN
+    if re.fullmatch(
+        r"[A-Za-zÀ-Öà-ö]{2,20}(?:\s+[A-Za-zÀ-Öà-ö]{2,20}){1,3}",
+        text,
+    ):
+        return True
+
+    return False
+
 
 def is_sensitive_text(text: str, analyzer) -> bool:
     # Check if the given text contains sensitive data.
@@ -49,6 +64,8 @@ def is_sensitive_text(text: str, analyzer) -> bool:
     results = analyzer.analyze(text=text, language= 'en')
     print("Presidio results on cleaned text:", results)
     for result in results:
+        if result.entity_type == "PERSON" and result.score >= 0.5:
+            return True
         # only accept hig-confidence matches
         if result.score < 0.6:
             continue
@@ -63,8 +80,7 @@ def is_sensitive_text(text: str, analyzer) -> bool:
             if len(token) >= 4 and not re.fullmatch(r'\d{4}', token):  # skip plain years
                 return True
 
-    # Short pure names (capitalized word 3–12 letters)
-    if re.fullmatch(r'[A-Z][a-z]{2,11}', text):
+    if looks_like_person_name(text):
         return True
 
     return False
