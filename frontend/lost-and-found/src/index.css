@@ -18,3 +18,14 @@ body {
   font-weight: 500;
   letter-spacing: 0.04em;
 }
+
+#qr-reader,
+#qr-reader video,
+#qr-reader canvas {
+  max-width: 100% !important;
+  max-height: 280px !important;
+  width: 100% !important;
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+}
