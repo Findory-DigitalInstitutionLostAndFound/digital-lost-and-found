@@ -34,8 +34,7 @@ export function AdminPage({ user }: AdminPageProps) {
         } else{
             const response = await handOverService.verifyQr(payload)
             setResult(response.message || 'Handover confirmed. Item returned to owner.')
-        }
-        setShowScanner(false)        
+        }       
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Scan failed. Check the code.')
     } finally {
@@ -107,7 +106,10 @@ export function AdminPage({ user }: AdminPageProps) {
             {showScanner && (
               <div className="overflow-hidden border border-[#0E0D0B]/15 bg-[#0E0D0B]/5">
                 <QrScanner
-                  onScan={handleScan}
+                  onScan={(payload) => {
+                    setShowScanner(false) // hide black camera box immediately
+                    void handleScan(payload)
+                  }}
                   onError={(msg) => {
                     setError(msg)
                     setShowScanner(false)
@@ -136,6 +138,12 @@ export function AdminPage({ user }: AdminPageProps) {
             >
               {loading ? 'Processing…' : tab === 'dropoff' ? 'Confirm Drop-off' : 'Confirm Handover'}
             </Button>
+
+            {loading && (
+              <p className="font-mono text-xs text-[#0E0D0B]/70 uppercase tracking-widest">
+                Confirming… please wait
+              </p>
+            )}
 
             {result && (
               <div className="flex items-start gap-2 p-4 border border-[#06C167] bg-[#06C167]/10 text-sm text-[#0E0D0B]">
